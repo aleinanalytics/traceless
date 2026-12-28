@@ -13,6 +13,15 @@
   <img src="docs/detail.png" width="700" alt="Traceless listing the files that belong to a sample app, grouped by type, with their sizes">
 </p>
 
+## Install
+
+1. Download **Traceless.zip** from the [latest release](https://github.com/aleinanalytics/traceless/releases/latest) and open it.
+2. Drag **Traceless** to your Applications folder and open it. macOS blocks it the first time, because the app is not signed with a paid Apple developer account. Close the warning.
+3. Go to **System Settings > Privacy & Security**, scroll down to Security, and click **Open Anyway**. The button is there for about an hour after the blocked attempt. macOS asks for your password.
+4. In the same place, give Traceless **Full Disk Access**, then open it again. Without it, macOS hides some folders from the app.
+
+Requires macOS 14 or later, on Apple silicon or Intel. The Intel version is tested under Rosetta, not yet on an Intel Mac. If you would rather not run a download that Apple has not checked, [build it yourself](#build).
+
 ## What it does
 
 - **Finds what an app left on your Mac:** data, caches, temporary files, preferences, logs, crash reports, login and background items, terminal commands, Homebrew records, installer receipts and privacy permissions.
@@ -48,6 +57,7 @@ You need macOS 14 or later and the Command Line Tools (`xcode-select --install`)
 ```sh
 ./build.sh             # builds dist/Traceless.app
 ./build.sh --install   # also copies it to /Applications
+./build.sh --release   # Apple silicon and Intel, plus dist/Traceless.zip
 ```
 
 Then give Traceless **Full Disk Access** in System Settings > Privacy & Security. The build is signed ad hoc, so macOS asks for that permission again after each rebuild.
