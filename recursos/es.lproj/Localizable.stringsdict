@@ -66,6 +66,22 @@
 			<string>Se van %1$lld elementos (%2$@), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes.</string>
 		</dict>
 	</dict>
+	<key>Se van %lld elementos (%@). Puede haber datos que solo estaban en esa app, como cuentas, chats o marcadores. Quedan en la Papelera hasta que la vacíes.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se va %1$lld elemento (%2$@). Puede haber datos que solo estaban en esa app, como cuentas, chats o marcadores. Queda en la Papelera hasta que la vacíes.</string>
+			<key>other</key>
+			<string>Se van %1$lld elementos (%2$@). Puede haber datos que solo estaban en esa app, como cuentas, chats o marcadores. Quedan en la Papelera hasta que la vacíes.</string>
+		</dict>
+	</dict>
 	<key>¿Borrar para siempre estos %lld elementos?</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

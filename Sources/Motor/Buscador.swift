@@ -183,7 +183,7 @@ public struct Buscador {
 
     /// Decide si algo es de esta app, mirando tambien si otra instalada lo reclama con mas derecho.
     private func adjudicar(_ url: URL, _ cat: Categoria, _ modo: Modo, _ a: AppInstalada) -> Hallazgo? {
-        guard !url.lastPathComponent.lowercased().hasPrefix("com.apple."), let p = prueba(url, modo, a) else { return nil }
+        guard !Texto.esDeApple(url.lastPathComponent), let p = prueba(url, modo, a) else { return nil }
         var nivel = p.nivel, motivo = p.motivo
         for b in instaladas where b != a {
             if let q = prueba(url, modo, b), q.puntos >= 300 {
@@ -199,7 +199,7 @@ public struct Buscador {
 
     public func buscar(_ a: AppInstalada) -> [Hallazgo] {
         guard !a.esDeApple else { return [] }
-        var r: [Hallazgo] = [Hallazgo(url: a.url, categoria: .app, nivel: .seguro, motivo: String(localized: "La aplicación"), accion: .mover)]
+        var r: [Hallazgo] = a.desinstalada ? [] : [Hallazgo(url: a.url, categoria: .app, nivel: .seguro, motivo: String(localized: "La aplicación"), accion: .mover)]
 
         for l in entorno.lugares where ![.launchd, .enlaces, .homebrew].contains(l.modo) {
             for u in Disco.contenido(l.url) {
@@ -212,7 +212,7 @@ public struct Buscador {
         }
 
         r += launchd(a, seguros: r.filter { $0.nivel == .seguro }.map(\.url.path))
-        r += homebrew(a)
+        if !a.desinstalada { r += homebrew(a) }
         let seguros = r.filter { $0.nivel == .seguro }.map(\.url.path)
         for l in entorno.lugares where l.modo == .enlaces {
             for u in Disco.contenido(l.url) {
@@ -223,7 +223,7 @@ public struct Buscador {
         if let c = carpetaPropia(a) {
             r.append(Hallazgo(url: c, categoria: .app, nivel: .seguro, motivo: String(localized: "Carpeta que solo contiene esta app"), accion: .mover))
         }
-        for p in recibos(a) {
+        for p in a.desinstalada ? [] : recibos(a) {
             let u = entorno.raiz.appendingPathComponent("private/var/db/receipts/\(p).plist")
             if Disco.existe(u) {
                 r.append(Hallazgo(url: u, categoria: .recibos, nivel: .seguro, motivo: String(localized: "Registro del instalador"), accion: .olvidarRecibo(p)))
@@ -240,7 +240,7 @@ public struct Buscador {
     private func launchd(_ a: AppInstalada, seguros: [String]) -> [Hallazgo] {
         entorno.lugares.filter { $0.modo == .launchd }.flatMap { l in
             Disco.contenido(l.url).compactMap { u -> Hallazgo? in
-                guard u.pathExtension == "plist", !u.lastPathComponent.lowercased().hasPrefix("com.apple.") else { return nil }
+                guard u.pathExtension == "plist", !Texto.esDeApple(u.lastPathComponent) else { return nil }
                 let d = Disco.plist(u) ?? [:]
                 let programas = [d["Program"] as? String, (d["ProgramArguments"] as? [String])?.first].compactMap { $0 }
                 if programas.contains(where: { p in seguros.contains { Disco.dentro(p, $0) || p == $0 } }) {

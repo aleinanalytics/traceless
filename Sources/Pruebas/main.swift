@@ -4,6 +4,7 @@ import Foundation
 // Uso:
 //   Pruebas          corre las pruebas sobre una Mac de mentira
 //   Pruebas --punta  borrado real en esta Mac, solo de una app falsa que crea en el momento
+//   Pruebas --restos lista lo que dejaron las apps ya desinstaladas, SOLO LECTURA
 //   Pruebas --real   busca en las apps instaladas, SOLO LECTURA, y controla que no haya cruces
 
 var fallas = 0, controles = 0
@@ -17,7 +18,17 @@ if let i = CommandLine.arguments.firstIndex(of: "--medir") {
     for p in CommandLine.arguments[(i + 1)...] { print(ByteCountFormatter.string(fromByteCount: m.medir(URL(fileURLWithPath: p)), countStyle: .file), p) }
     exit(0)
 }
-if CommandLine.arguments.contains("--punta") { puntaAPunta() } else if CommandLine.arguments.contains("--real") { revisarReal() } else { probar() }
+if CommandLine.arguments.contains("--restos") {
+    let e = Entorno.real(), t = Date()
+    for r in Restos.reales(e, AppInstalada.instaladas(e)).buscar() {
+        let m = Disco.Medidor(), n = r.hallazgos.filter { $0.nivel == .seguro && (e.tieneAccesoTotal || !e.estaProtegida($0.url)) }.reduce(Int64(0)) { $0 + m.medir($1.url) }
+        print("\(r.app.nombre) [\(r.app.identificador)] \(ByteCountFormatter.string(fromByteCount: n, countStyle: .file))")
+        for h in r.hallazgos { print("   \(h.nivel == .seguro ? "SI" : " ?") \(h.url.path)  (\(h.motivo))") }
+    }
+    print(String(format: "%.1f s", Date().timeIntervalSince(t)))
+    exit(0)
+}
+if CommandLine.arguments.contains("--punta") { puntaAPunta() } else if CommandLine.arguments.contains("--real") { revisarReal() } else { probar(); probarRestos() }
 print(fallas == 0 ? "OK: \(controles) controles" : "\(fallas) fallas de \(controles)")
 exit(fallas == 0 ? 0 : 1)
 
@@ -47,6 +58,23 @@ func puntaAPunta() {
     for u in creados { verificar(!fm.fileExists(atPath: u.path), "Ya no está \(u.path)") }
     let v = el.vaciar(r.movidos)
     verificar(v.isEmpty, "Vacía lo movido: \(v)")
+    // Lo mismo sin la app: primero esta instalada, despues solo quedan sus archivos.
+    try! fm.createDirectory(at: app.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+    try! datos.write(to: app.appendingPathComponent("Contents/Info.plist"))
+    let resto = lib.appendingPathComponent("HTTPStorages/\(id)"), ajeno = lib.appendingPathComponent("Application Support/\(clave)")
+    for u in [resto, ajeno] { try! fm.createDirectory(at: u, withIntermediateDirectories: true) }
+    try! datos.write(to: pref)
+    func restos() -> (app: AppInstalada, hallazgos: [Hallazgo])? { Restos.reales(e, AppInstalada.instaladas(e)).buscar().first { $0.app.identificador == id } }
+    verificar(restos() == nil, "Con la app en su lugar no hay restos")
+    try! fm.removeItem(at: app)
+    let x = restos()
+    verificar(Set((x?.hallazgos ?? []).filter { $0.nivel == .seguro }.map(\.url.path)) == [resto.path, pref.path], "Restos: marca lo que lleva el identificador")
+    verificar(x?.hallazgos.first { $0.url.path == ajeno.path }?.nivel == .posible, "Restos: lo que solo coincide en el nombre va sin marcar")
+    if let x {
+        let rr = el.eliminar(x.app, x.hallazgos)
+        verificar(rr.fallos.isEmpty && rr.interrumpido == nil && rr.movidos.count == 3 && el.vaciar(rr.movidos).isEmpty, "Restos: se borran")
+        verificar(restos() == nil, "Restos: no queda nada")
+    }
     r.movidos.forEach { print("  \($0.origen.lastPathComponent) -> \($0.enPapelera.path)") }
 }
 
@@ -299,13 +327,13 @@ func probar() {
     verificar(Administrador.guion.contains("-xdev '(' -type d -o -links 1 ')' -exec /usr/sbin/chown -h"), "Guion: usa ese filtro")
 
     // Mismo camino que en la realidad (osascript, carpeta de paso y Papelera), pero sin pedir contraseña.
-    let guion = Administrador.applescript.replacingOccurrences(of: #" with prompt "[^"]*" with administrator privileges"#, with: "", options: .regularExpression)
+    let guion = Administrador.applescript.replacingOccurrences(of: " with prompt (item 1 of argv) with administrator privileges", with: "")
     verificar(!guion.contains("administrator"), "La prueba no pide contraseña")
     chmod(carpetaApps + "/ZapFast.app", 0o755)
     let zap = b.buscar(una("ZapFast")).filter { $0.nivel == .seguro }
     let simulado = operaciones({ t, r, m, paso in
         chmod(carpetaApps, 0o755) // hace de root
-        let x = Proceso.correr("/usr/bin/osascript", ["-e", guion] + Administrador.argumentos(t, r, m, paso))
+        let x = Proceso.correr("/usr/bin/osascript", ["-e", guion, "aviso con \" & (do shell script \"false\") & \""] + Administrador.argumentos(t, r, m, paso))
         return x.codigo == 0 ? .listo : .error(x.error)
     })
     chmod(carpetaApps, 0o555)
@@ -314,4 +342,74 @@ func probar() {
     verificar(conClave.interrumpido == nil && conClave.fallos.isEmpty && conClave.movidos.count == zap.count, "Camino con contraseña completo: \(conClave)")
     verificar(!Disco.contenido(base).contains { $0.lastPathComponent.hasPrefix("traceless-") }, "No queda la carpeta de paso")
     verificar(el.vaciar(conClave.movidos).isEmpty, "Vaciar lo movido con contraseña")
+}
+
+func probarRestos() {
+    let fm = FileManager.default
+    let base = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("traceless-restos-\(UUID().uuidString)").resolvingSymlinksInPath()
+    defer { try? fm.removeItem(at: base) }
+    let home = base.appendingPathComponent("Users/prueba")
+    func L(_ s: String) -> URL { home.appendingPathComponent("Library/" + s) }
+    func crear(_ u: URL) { try! fm.createDirectory(at: u, withIntermediateDirectories: true) }
+    func plist(_ u: URL, _ d: [String: Any]) {
+        crear(u.deletingLastPathComponent())
+        try! PropertyListSerialization.data(fromPropertyList: d, format: .xml, options: 0).write(to: u)
+    }
+    func app(_ n: String, _ id: String) { plist(base.appendingPathComponent("Applications/\(n).app/Contents/Info.plist"), ["CFBundleIdentifier": id]) }
+    app("Dia", "company.thebrowser.dia"); app("Orca", "com.stablyai.orca"); app("Editor", "com.suite.editor"); app("Nombre", "net.nuevo.nombre")
+
+    let p = "Preferences/", a = "Application Support/", h = "HTTPStorages/", c = "Containers/"
+    for s in [
+        // Se fueron
+        h + "com.tunnelbear.mac.TunnelBear", a + "TunnelBear", c + "com.parallels.desktop.appstore", c + "com.parallels.desktop.console.Mail", c + "com.parallels.xpcmounter",
+        a + "Arc", h + "company.thebrowser.Browser", "Caches/company.thebrowser.browser.helper", a + "com.operasoftware.Opera",
+        h + "org.dos.uno", h + "org.dos.dos",
+        // Siguen en la Mac
+        h + "com.stablyai.orca", h + "com.stablyai.orca.helper", h + "com.externa.Juego", h + "com.registrada.App", h + "org.madre.Hija", h + "viejo.id.nombre",
+        // No son apps, o no se puede saber
+        a + "com.vercel.cli", h + "com.suite.componente", h + "com.servicio.panel", a + "Carpeta suelta", h + "com.segment.storage.abc", "Caches/com.solo.cache",
+        c + "3F2504E0-4F89-11D3-9A0C-0305E82C3301",
+        // Comando de terminal
+        a + "ai.codigo.desktop",
+    ] { crear(L(s)) }
+    for s in ["com.tunnelbear.mac.TunnelBear", "group.com.apple.mail", "systemgroup.com.apple.icloud.x", "com.apple.dock", "net.java.openjdk.cmd", "ai.codigo.desktop"] { plist(L(p + s + ".plist"), [:]) }
+    for s in ["Documents/Arc", ".codigo/bin/codigo", "programas/panel"] { crear(home.appendingPathComponent(s)) }
+    plist(L("LaunchAgents/com.servicio.otro.plist"), ["Label": "com.servicio.otro", "ProgramArguments": [home.path + "/programas/panel"]])
+    plist(L("LaunchAgents/com.mia.tarea.plist"), ["Label": "com.mia.tarea", "ProgramArguments": ["/no/existe"]])
+
+    let e = Entorno(home: home, raiz: base, cacheUsuario: nil, temporalesUsuario: nil)
+    func buscar(_ afuera: Set<String> = ["com.externa.juego", "org.madre.Hija.Ayudante", "company.thebrowser.browser.helper"]) -> [(app: AppInstalada, hallazgos: [Hallazgo])] {
+        Restos(entorno: e, instaladas: AppInstalada.instaladas(e), deAfuera: afuera, registrada: { $0 == "com.registrada.App" }).buscar()
+    }
+    let r = buscar()
+    func de(_ n: String, _ x: Nivel) -> Set<String> {
+        Set((r.first { $0.app.nombre == n }?.hallazgos ?? []).filter { $0.nivel == x }.map { $0.url.path.replacingOccurrences(of: home.path + "/", with: "").replacingOccurrences(of: "Library/", with: "") })
+    }
+    verificar(r.map(\.app.nombre).sorted() == ["Arc", "Codigo", "Dos", "Opera", "Parallels", "TunnelBear", "Uno"], "Restos: solo las que se fueron: \(r.map(\.app.nombre))")
+    verificar(de("TunnelBear", .seguro) == [h + "com.tunnelbear.mac.TunnelBear", p + "com.tunnelbear.mac.TunnelBear.plist"], "TunnelBear: por identificador")
+    verificar(de("TunnelBear", .posible) == [a + "TunnelBear"], "TunnelBear: por nombre, sin marcar")
+    verificar(de("Parallels", .seguro).count == 3, "Parallels: junta sus componentes: \(de("Parallels", .seguro))")
+    verificar(de("Arc", .seguro) == [a + "Arc", h + "company.thebrowser.Browser"], "Arc: sin lo que usa Dia: \(de("Arc", .seguro))")
+    verificar(de("Codigo", .seguro).isEmpty && de("Codigo", .posible).contains(p + "ai.codigo.desktop.plist"), "Con un comando de terminal del mismo nombre no se marca nada")
+    let todo = r.flatMap(\.hallazgos)
+    verificar(!todo.contains { Texto.esDeApple($0.url.lastPathComponent) }, "Restos: nada de Apple")
+    verificar(!todo.contains { $0.url.path.contains("/Documents/") }, "Restos: nada de Documentos")
+    verificar(Set(todo.filter { $0.nivel == .seguro }.map(\.url)).count == todo.filter { $0.nivel == .seguro }.count, "Restos: ninguno con dos dueños")
+    verificar(!buscar(["com.tunnelbear.mac.TunnelBear"]).contains { $0.app.nombre == "TunnelBear" }, "Si la app está en otro disco, no hay restos")
+    app("TunnelBear", "com.tunnelbear.mac.TunnelBear")
+    verificar(!buscar().contains { $0.app.nombre == "TunnelBear" }, "Si se reinstala, deja de aparecer")
+
+    if let arc = r.first(where: { $0.app.nombre == "Arc" }) {
+        let g = Guardia(entorno: e, app: arc.app)
+        for u in [L("Preferences/group.com.apple.mail.plist"), L("Application Support"), home.appendingPathComponent("Documents/Arc"), base.appendingPathComponent("Applications/Dia.app")] {
+            verificar((try? g.validar(u)) == nil, "Restos: la guardia rechaza \(u.path)")
+        }
+        let papelera = home.appendingPathComponent(".Trash"); crear(papelera)
+        let ops = Operaciones(aPapelera: { u in let d = papelera.appendingPathComponent(UUID().uuidString); try fm.moveItem(at: u, to: d); return d },
+                              comoAdmin: { _, _, _, _ in .cancelado }, carpetaPapelera: papelera, carpetaDePaso: base, limpiarSistema: { _, _ in })
+        let x = Eliminador(entorno: e, operaciones: ops).eliminar(arc.app, arc.hallazgos.filter { $0.nivel == .seguro })
+        verificar(x.interrumpido == nil && x.fallos.isEmpty && x.movidos.count == 2, "Restos: se mueven a la Papelera: \(x)")
+        verificar(Disco.existe(L("Caches/company.thebrowser.browser.helper")) && Disco.existe(home.appendingPathComponent("Documents/Arc")), "Restos: lo de Dia y los documentos quedan")
+        verificar(!buscar().contains { $0.app.nombre == "Arc" }, "Restos: Arc ya no aparece")
+    }
 }

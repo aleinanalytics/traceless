@@ -11,7 +11,7 @@ struct TracelessApp: App {
         .defaultSize(width: 980, height: 680)
         .commands {
             CommandGroup(after: .toolbar) {
-                Button("Actualizar lista") { modelo.cargar(); modelo.buscar() }.keyboardShortcut("r")
+                Button("Actualizar lista") { modelo.recargar() }.keyboardShortcut("r")
             }
         }
     }
@@ -25,6 +25,18 @@ struct Icono: View {
     }
 }
 
+/// El icono de una app que ya no esta se fue con ella.
+struct IconoDeApp: View {
+    let app: AppInstalada
+    let lado: CGFloat
+    var body: some View {
+        if app.desinstalada {
+            Image(systemName: "app.dashed").resizable().scaledToFit().fontWeight(.light).foregroundStyle(.secondary)
+                .padding(lado * 0.08).frame(width: lado, height: lado).accessibilityHidden(true)
+        } else { Icono(url: app.url, lado: lado) }
+    }
+}
+
 struct Principal: View {
     @Environment(Modelo.self) private var m
     @Environment(\.scenePhase) private var fase
@@ -32,9 +44,9 @@ struct Principal: View {
     var body: some View {
         @Bindable var m = m
         NavigationSplitView {
-            List(m.visibles, selection: Binding(get: { m.elegida?.id }, set: { id in m.elegida = m.apps.first { $0.id == id } })) { a in
+            List(m.visibles, selection: Binding(get: { m.elegida?.id }, set: { id in m.elegida = m.visibles.first { $0.id == id } })) { a in
                 HStack(spacing: 10) {
-                    Icono(url: a.url, lado: 26)
+                    IconoDeApp(app: a, lado: 26)
                     Text(a.nombre).lineLimit(1)
                     Spacer(minLength: 4)
                     if let p = m.pesoApps[a.id] { Text(p.legible).font(.callout).monospacedDigit().foregroundStyle(.secondary) }
@@ -43,7 +55,20 @@ struct Principal: View {
                 .tag(a.id)
             }
             .searchable(text: $m.filtro, placement: .sidebar, prompt: "Buscar app")
-            .overlay { if !m.apps.isEmpty && m.visibles.isEmpty { ContentUnavailableView.search(text: m.filtro) } }
+            .overlay {
+                if m.vista == .restos && !m.restosListos { ProgressView("Buscando restos").controlSize(.small) }
+                else if m.vista == .restos && m.restos.isEmpty {
+                    ContentUnavailableView("No hay restos", systemImage: "checkmark.circle", description: Text("Ninguna app desinstalada dejó archivos que se puedan reconocer."))
+                } else if !m.apps.isEmpty && m.visibles.isEmpty { ContentUnavailableView.search(text: m.filtro) }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                Picker("Mostrar", selection: $m.vista) {
+                    Text("Instaladas").tag(Modelo.Vista.instaladas)
+                    Text("Restos").tag(Modelo.Vista.restos)
+                }
+                .pickerStyle(.segmented).labelsHidden()
+                .padding(.horizontal, 12).padding(.vertical, 8)
+            }
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 360)
             .toolbar {
                 Menu {
@@ -54,7 +79,10 @@ struct Principal: View {
         } detail: {
             VStack(spacing: 0) {
                 if !m.accesoTotal { AvisoPermiso() }
-                if let a = m.elegida { Detalle(app: a) } else {
+                if let a = m.elegida { Detalle(app: a) } else if m.vista == .restos {
+                    ContentUnavailableView("Restos de apps desinstaladas", systemImage: "app.dashed",
+                                           description: Text("Estas apps ya no están en la Mac, pero dejaron archivos. Si guardás apps en un disco externo, conectalo antes de borrar: sin él parecen desinstaladas."))
+                } else {
                     ContentUnavailableView("Elegí una app", systemImage: "app.dashed",
                                            description: Text("Vas a ver todo lo que dejó en la Mac antes de borrar nada. También podés arrastrar una app hasta acá."))
                 }
@@ -68,7 +96,7 @@ struct Principal: View {
         #endif
         .onChange(of: fase) { _, f in
             // Al volver de Ajustes del Sistema se nota si ya dio el permiso.
-            if f == .active, !m.accesoTotal, m.hayAcceso { m.cargar(); m.buscar() }
+            if f == .active, !m.accesoTotal, m.hayAcceso { m.recargar() }
         }
         .sheet(item: $m.informe) { _ in VistaInforme() }
         .alert("\(m.elegida?.nombre ?? "") sigue abierta", isPresented: $m.preguntarForzar) {
@@ -106,10 +134,10 @@ struct Detalle: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Icono(url: app.url, lado: 60)
+                IconoDeApp(app: app, lado: 60)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.nombre).font(.title2.weight(.semibold))
-                    Text([app.version.isEmpty ? nil : String(localized: "Versión \(app.version)"), app.identificador.isEmpty ? String(localized: "Sin identificador") : app.identificador].compactMap { $0 }.joined(separator: " · "))
+                    Text([app.desinstalada ? String(localized: "Ya no está instalada") : app.version.isEmpty ? nil : String(localized: "Versión \(app.version)"), app.identificador.isEmpty ? String(localized: "Sin identificador") : app.identificador].compactMap { $0 }.joined(separator: " · "))
                         .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
@@ -123,14 +151,16 @@ struct Detalle: View {
             Divider()
             pie
         }
-        .confirmationDialog("¿Eliminar \(app.nombre) y sus archivos?", isPresented: $confirmar) {
+        .confirmationDialog(app.desinstalada ? "¿Eliminar los restos de \(app.nombre)?" : "¿Eliminar \(app.nombre) y sus archivos?", isPresented: $confirmar) {
             Button("Mover todo a la Papelera", role: .destructive) { m.eliminar() }
             Button("Cancelar", role: .cancel) {}
         } message: { Text(advertencia) }
     }
 
     private var advertencia: String {
-        var t = String(localized: "Se van \(m.elegidos.count) elementos (\(m.pesoElegido.legible)), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes.")
+        var t = app.desinstalada
+            ? String(localized: "Se van \(m.elegidos.count) elementos (\(m.pesoElegido.legible)). Puede haber datos que solo estaban en esa app, como cuentas, chats o marcadores. Quedan en la Papelera hasta que la vacíes.")
+            : String(localized: "Se van \(m.elegidos.count) elementos (\(m.pesoElegido.legible)), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes.")
         if m.dudososMarcados > 0 { t += "\n\n" + String(localized: "Marcaste \(m.dudososMarcados) que podrían ser de otra app.") }
         return t
     }
@@ -157,6 +187,8 @@ struct Detalle: View {
         .disabled(m.trabajando != nil)
     }
 
+    private var listo: Bool { app.desinstalada ? !m.marcados.isEmpty : m.marcados.contains(app.url.path) }
+
     private var pie: some View {
         HStack(spacing: 12) {
             if let t = m.trabajando {
@@ -169,8 +201,8 @@ struct Detalle: View {
             Spacer()
             Button("Eliminar…", role: .destructive) { confirmar = true }
                 .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
-                .disabled(m.trabajando != nil || m.buscando || !m.marcados.contains(app.url.path))
-                .help(m.marcados.contains(app.url.path) ? Text(verbatim: "") : Text("Marcá la aplicación para poder eliminarla"))
+                .disabled(m.trabajando != nil || m.buscando || !listo)
+                .help(listo || app.desinstalada ? Text(verbatim: "") : Text("Marcá la aplicación para poder eliminarla"))
         }
         .padding(16)
     }
@@ -249,7 +281,8 @@ struct VistaInforme: View {
 
     private func titulo(_ i: Informe) -> String {
         if i.resultado.interrumpido != nil { return String(localized: "No se eliminó \(i.app.nombre)") }
-        return i.liberado ? String(localized: "Espacio liberado") : String(localized: "\(i.app.nombre) está en la Papelera")
+        return i.liberado ? String(localized: "Espacio liberado") : i.app.desinstalada
+            ? String(localized: "Los restos de \(i.app.nombre) están en la Papelera") : String(localized: "\(i.app.nombre) está en la Papelera")
     }
 
     private func texto(_ i: Informe) -> String {
@@ -264,7 +297,18 @@ struct VistaInforme: View {
 @MainActor private func fotografiar(_ m: Modelo) async {
     let v = ProcessInfo.processInfo.environment
     guard let ruta = v["TRACELESS_FOTO"] else { return }
+    if let r = v["TRACELESS_RESTOS"] {
+        m.vista = .restos
+        while !m.restosListos { try? await Task.sleep(for: .milliseconds(100)) }
+        m.elegida = m.restos.first { $0.nombre == r }
+    }
     try? await Task.sleep(for: .seconds(Double(v["TRACELESS_ESPERA"] ?? "") ?? 6))
+    // En la Mac de mentira se puede probar el borrado entero.
+    if Modelo.demo != nil, v["TRACELESS_ELIMINAR"] != nil {
+        m.eliminar()
+        while m.informe == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .seconds(2))
+    }
     // Solo se elimina solo la app falsa de las pruebas.
     if v["TRACELESS_ELIMINAR"] != nil, m.elegida?.identificador.hasPrefix("com.pruebarastro") == true {
         m.eliminar()

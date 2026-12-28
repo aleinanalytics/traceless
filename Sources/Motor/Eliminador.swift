@@ -87,15 +87,17 @@ enum Administrador {
     /usr/sbin/chown -h "$dueno" "$paso"
     exit 0
     """
-    static var applescript: String { """
+    /// Tambien fijo: el texto del cartel, que cambia con el idioma, entra como primer argumento.
+    static let applescript = """
     on run argv
       set orden to "/bin/sh -c"
-      repeat with x in argv
+      repeat with x in rest of argv
         set orden to orden & " " & quoted form of (x as text)
       end repeat
-      do shell script orden with prompt "\(String(localized: "Traceless necesita permiso para quitar archivos instalados para todo el sistema."))" with administrator privileges
+      do shell script orden with prompt (item 1 of argv) with administrator privileges
     end run
-    """ }
+    """
+    static var aviso: String { String(localized: "Traceless necesita permiso para quitar archivos instalados para todo el sistema.") }
 
     static func argumentos(_ tareas: [String], _ recibos: [String], _ mover: [URL], _ paso: URL) -> [String] {
         [guion, "traceless", "\(getuid())", paso.path]
@@ -104,7 +106,7 @@ enum Administrador {
     }
 
     static func ejecutar(_ tareas: [String], _ recibos: [String], _ mover: [URL], _ paso: URL) -> Operaciones.Admin {
-        let r = Proceso.correr("/usr/bin/osascript", ["-e", applescript] + argumentos(tareas, recibos, mover, paso))
+        let r = Proceso.correr("/usr/bin/osascript", ["-e", applescript, aviso] + argumentos(tareas, recibos, mover, paso))
         if r.codigo == 0 { return .listo }
         return r.error.contains("-128") ? .cancelado : .error(r.error.trimmingCharacters(in: .whitespacesAndNewlines))
     }

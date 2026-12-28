@@ -20,6 +20,9 @@ public struct AppInstalada: Identifiable, Hashable, Sendable {
     let prefijoFabricante: String?
     let fabricante: String?
 
+    /// Ya no esta en la Mac: solo quedan sus archivos. "url" es inventada y no existe en el disco.
+    public let desinstalada: Bool
+
     public var id: String { url.path }
     public static func == (a: Self, b: Self) -> Bool { a.url == b.url }
     public func hash(into h: inout Hasher) { h.combine(url) }
@@ -41,6 +44,7 @@ public struct AppInstalada: Identifiable, Hashable, Sendable {
         func texto(_ k: String) -> String { ((info[k] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
 
         self.url = url
+        desinstalada = false
         let archivo = url.deletingPathExtension().lastPathComponent
         nombre = archivo
         let ident = texto("CFBundleIdentifier")
@@ -56,15 +60,8 @@ public struct AppInstalada: Identifiable, Hashable, Sendable {
         let tramos = identificador.lowercased().split(separator: ".").map(String.init)
         nombresDebiles = Set([texto("CFBundleExecutable"), tramos.last ?? ""].map(Texto.compacto).filter(util)).subtracting(nombres)
 
-        let alojados: Set<String> = ["com.github", "io.github", "com.gitlab", "io.gitlab", "com.electron", "com.todesktop", "com.electronjs", "org.electron"]
-        if tramos.count >= 3 {
-            let dos = tramos[0] + "." + tramos[1]
-            if !alojados.contains(dos) {
-                prefijoFabricante = dos; fabricante = Texto.compacto(tramos[1])
-            } else if dos.hasSuffix("github") || dos.hasSuffix("gitlab") {
-                prefijoFabricante = dos + "." + tramos[2]; fabricante = Texto.compacto(tramos[2])
-            } else { prefijoFabricante = nil; fabricante = nil }
-        } else { prefijoFabricante = nil; fabricante = nil }
+        prefijoFabricante = Self.prefijoDeFabricante(identificador)
+        fabricante = Self.nombreDeFabricante(identificador)
 
         var ids = Set<String>(), paquetes = [url]
         for carpeta in ["PlugIns", "Extensions", "XPCServices", "Helpers", "Frameworks", "MacOS", "Library/LoginItems",
@@ -85,6 +82,40 @@ public struct AppInstalada: Identifiable, Hashable, Sendable {
         actualizador = yml?.split(separator: "\n").first { $0.hasPrefix("updaterCacheDirName:") }
             .map { $0.dropFirst("updaterCacheDirName:".count).trimmingCharacters(in: CharacterSet(charactersIn: " \"'\r")).lowercased() }
             .flatMap { $0.count >= 4 ? $0 : nil }
+    }
+
+    /// Una app que ya no esta. Sin la app a la vista los nombres son una pista floja: nunca alcanzan para marcar algo solo.
+    /// Salvo "confiable": un nombre que se sabe de antemano que es el de esa app.
+    init(desinstalada identificador: String, nombre: String, confiable: Bool, componentes: Set<String>) {
+        url = URL(fileURLWithPath: "/desinstalada/" + identificador)
+        self.nombre = nombre
+        self.identificador = identificador
+        version = ""
+        desinstalada = true
+        nombres = confiable ? [Texto.compacto(nombre)] : []
+        let f = Self.nombreDeFabricante(identificador)
+        var debiles = [nombre, identificador.split(separator: ".").last.map(String.init) ?? ""].map(Texto.compacto)
+        if let f, f.hasSuffix("app") { debiles.append(String(f.dropLast(3))) } // com.daisydiskapp.X guarda en "DaisyDisk"
+        nombresDebiles = Set(debiles.filter { $0.count >= 3 && !Texto.genericos.contains($0) && !Texto.delSistema.contains($0) }).subtracting(nombres)
+        frases = []
+        internos = componentes
+        grupos = []
+        actualizador = nil
+        prefijoFabricante = Self.prefijoDeFabricante(identificador)
+        fabricante = f
+    }
+
+    static func prefijoDeFabricante(_ id: String) -> String? {
+        let t = id.lowercased().split(separator: ".").map(String.init)
+        guard t.count >= 3 else { return nil }
+        let dos = t[0] + "." + t[1]
+        // Estos dominios los comparten autores que no tienen nada que ver entre si.
+        if ["com.github", "io.github", "com.gitlab", "io.gitlab"].contains(dos) { return dos + "." + t[2] }
+        return ["com.electron", "com.todesktop", "com.electronjs", "org.electron"].contains(dos) ? nil : dos
+    }
+
+    private static func nombreDeFabricante(_ id: String) -> String? {
+        prefijoDeFabricante(id)?.split(separator: ".").last.map { Texto.compacto(String($0)) }
     }
 
     private static func gruposDeLaFirma(_ u: URL) -> [String] {

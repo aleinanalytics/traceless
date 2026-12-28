@@ -18,6 +18,7 @@
 - **Finds what an app left on your Mac:** data, caches, temporary files, preferences, logs, crash reports, login and background items, terminal commands, Homebrew records, installer receipts and privacy permissions.
 - **Shows everything before touching anything,** with the real size on disk. APFS clones are counted once.
 - **Moves items to the Trash.** "Delete Forever" removes only what that uninstall moved; the rest of your Trash is left alone.
+- **Cleans up after apps you already deleted.** The Leftovers tab lists apps that are gone but still have files on your Mac.
 - **Quits the app first,** including helpers running in the background.
 - **English and Spanish,** following the language of your Mac.
 
@@ -26,6 +27,15 @@
 - **Checked by default:** items that carry the app's bundle identifier, that the app declares in its code signature, or that have the app's exact name and are not claimed by another installed app.
 - **Listed under "To review", unchecked:** items shared with another app, items from the same vendor, and hidden folders such as `~/.cursor`.
 - **Never offered:** Apple's own files, or anything in Documents, Desktop or Downloads.
+
+### Leftovers
+
+An app counts as uninstalled only if its bundle identifier shows up where macOS stores app data and the app itself is nowhere to be found: not in Applications, not on another connected drive, not running. The search is repeated right before anything is moved.
+
+- Files that match only by name start unchecked, except for a short list of well-known apps.
+- If a terminal command has the same name, such as `codex`, everything starts unchecked, because the command may use the same files.
+- If you still have another app from the same vendor, the leftover is not listed, except for well-known apps.
+- An app on a disconnected drive looks uninstalled. Connect the drive first.
 
 Every path is checked again by a separate guard (`Sources/Motor/Guardia.swift`) right before it is moved.
 
@@ -51,6 +61,7 @@ The normal uninstall flow is tested end to end with throwaway apps. The step tha
 ```sh
 swift run Pruebas            # a fake Mac built in a temporary folder
 swift run Pruebas --real -v  # scans your installed apps, read only
+swift run Pruebas --restos   # lists leftovers of uninstalled apps, read only
 swift run Pruebas --punta    # real uninstall of a throwaway app it creates
 ```
 

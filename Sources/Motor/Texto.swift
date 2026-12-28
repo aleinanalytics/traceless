@@ -13,6 +13,12 @@ enum Texto {
             .joined(separator: " ")
     }
 
+    /// Tambien "group.com.apple.mail" o "systemgroup.com.apple.icloud".
+    static func esDeApple(_ archivo: String) -> Bool {
+        let n = archivo.lowercased()
+        return n.hasPrefix("com.apple.") || n.contains(".com.apple.")
+    }
+
     /// Nombres que no identifican a ninguna app: nunca sirven como prueba.
     static let genericos: Set<String> = [
         "app", "apps", "application", "desktop", "launcher", "helper", "electron", "script", "main", "run",

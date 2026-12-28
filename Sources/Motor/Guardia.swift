@@ -41,7 +41,7 @@ public struct Guardia {
         func no(_ m: String) -> ErrorDeGuardia { ErrorDeGuardia(description: m) }
         let nombre = url.lastPathComponent
         guard url.path.hasPrefix("/"), !nombre.isEmpty, ![".", "..", "/"].contains(nombre), !url.pathComponents.contains("..") else { throw no(String(localized: "Ruta inválida")) }
-        guard !app.esDeApple, !nombre.lowercased().hasPrefix("com.apple.") else { throw no(String(localized: "Es parte de macOS")) }
+        guard !app.esDeApple, !Texto.esDeApple(nombre) else { throw no(String(localized: "Es parte de macOS")) }
         // Se resuelve la carpeta que lo contiene, pero no el ultimo tramo: si es un enlace, se mueve el enlace y no su destino.
         guard let padre = Disco.real(url.deletingLastPathComponent()) else { throw no(String(localized: "Ya no existe")) }
         let real = padre == "/" ? "/" + nombre : padre + "/" + nombre

@@ -29,6 +29,8 @@ struct Informe: Identifiable {
 
 @MainActor @Observable
 final class Modelo {
+    enum Vista { case instaladas, restos }
+
     enum Orden: CaseIterable {
         case nombre, tamano
         var titulo: LocalizedStringKey { self == .nombre ? "Nombre" : "Tamaño" }
@@ -51,7 +53,18 @@ final class Modelo {
     let entorno = Entorno.real()
     let operaciones: Operaciones? = nil
     #endif
+    var vista = Vista.instaladas {
+        didSet {
+            guard vista != oldValue else { return }
+            elegida = nil
+            if vista == .restos && !restosListos { cargarRestos() }
+        }
+    }
     var apps: [AppInstalada] = []
+    /// Apps que ya no estan pero dejaron archivos.
+    var restos: [AppInstalada] = []
+    var restosListos = false
+    private var hallazgosDeRestos: [String: [Hallazgo]] = [:]
     var pesoApps: [String: Int64] = [:]
     var filtro = ""
     var orden = Orden.nombre
@@ -73,9 +86,11 @@ final class Modelo {
     private var sueltas: [AppInstalada] = []
     private var tareaBusqueda: Task<Void, Never>?
     private var tareaPesos: Task<Void, Never>?
+    private var tareaRestos: Task<Void, Never>?
 
     var visibles: [AppInstalada] {
-        let l = filtro.isEmpty ? apps : apps.filter { $0.nombre.localizedStandardContains(filtro) || $0.identificador.localizedStandardContains(filtro) }
+        let todas = vista == .instaladas ? apps : restos
+        let l = filtro.isEmpty ? todas : todas.filter { $0.nombre.localizedStandardContains(filtro) || $0.identificador.localizedStandardContains(filtro) }
         return orden == .nombre ? l : l.sorted { (pesoApps[$0.id] ?? -1) > (pesoApps[$1.id] ?? -1) }
     }
     var elegidos: [Hallazgo] { hallazgos.filter { marcados.contains($0.id) } }
@@ -103,7 +118,7 @@ final class Modelo {
             guard !Task.isCancelled else { return }
             sueltas.removeAll { l.contains($0) || !FileManager.default.fileExists(atPath: $0.url.path) }
             apps = l + sueltas
-            if let x = elegida, !apps.contains(x) { elegida = nil }
+            if let x = elegida, !x.desinstalada, !apps.contains(x) { elegida = nil }
             for a in apps where pesoApps[a.id] == nil {
                 if Task.isCancelled { return }
                 pesoApps[a.id] = await Task.detached(priority: .utility) { Disco.Medidor().medir(a.url) }.value
@@ -111,17 +126,61 @@ final class Modelo {
         }
     }
 
+    nonisolated private static func buscarRestos(_ e: Entorno, demo: Bool) -> [(app: AppInstalada, hallazgos: [Hallazgo])] {
+        let l = AppInstalada.instaladas(e)
+        return (demo ? Restos(entorno: e, instaladas: l, deAfuera: [], registrada: { _ in false }) : .reales(e, l)).buscar()
+    }
+
+    private var esDemo: Bool {
+        #if DEBUG
+        return Self.demo != nil
+        #else
+        return false
+        #endif
+    }
+
+    func cargarRestos() {
+        tareaRestos?.cancel()
+        let e = entorno, d = esDemo, conPermiso = hayAcceso
+        tareaRestos = Task {
+            let r = await Task.detached(priority: .userInitiated) { Self.buscarRestos(e, demo: d) }.value
+            guard !Task.isCancelled else { return }
+            hallazgosDeRestos = Dictionary(uniqueKeysWithValues: r.map { ($0.app.id, $0.hallazgos) })
+            restos = r.map(\.app)
+            restosListos = true
+            if let x = elegida, x.desinstalada { if restos.contains(x) { buscar() } else { elegida = nil } }
+            for (a, h) in r {
+                if Task.isCancelled { return }
+                let l = h.filter { $0.nivel == .seguro && (conPermiso || !e.estaProtegida($0.url)) }.map(\.url)
+                let p = l.isEmpty ? nil : await Task.detached(priority: .utility) {
+                    let m = Disco.Medidor()
+                    return l.reduce(Int64(0)) { $0 + m.medir($1) }
+                }.value
+                // Sin permiso, "0" quiere decir que no se pudo medir.
+                pesoApps[a.id] = p == 0 && !conPermiso ? nil : p
+            }
+        }
+    }
+
+    func recargar() {
+        cargar()
+        if restosListos { cargarRestos() }
+        buscar()
+    }
+
     func buscar() {
         tareaBusqueda?.cancel()
         hallazgos = []; filas = []; pesos = [:]; marcados = []; midiendo = false
         guard let app = elegida else { buscando = false; return }
         buscando = true
-        let e = entorno, conPermiso = accesoTotal
+        let e = entorno, conPermiso = accesoTotal, yaBuscados = app.desinstalada ? hallazgosDeRestos[app.id] ?? [] : nil
         tareaBusqueda = Task {
             // Se relee todo lo instalado: comparar con las demas apps es lo que evita borrar algo ajeno.
-            let r = await Task.detached(priority: .userInitiated) {
-                Buscador(entorno: e, instaladas: AppInstalada.instaladas(e)).buscar(app)
-            }.value
+            let r = if let yaBuscados { yaBuscados } else {
+                await Task.detached(priority: .userInitiated) {
+                    Buscador(entorno: e, instaladas: AppInstalada.instaladas(e)).buscar(app)
+                }.value
+            }
             guard !Task.isCancelled else { return }
             hallazgos = r
             filas = Self.agrupar(r)
@@ -160,6 +219,7 @@ final class Modelo {
     /// App soltada en la ventana: sirve para las que no estan en Aplicaciones.
     func soltar(_ u: URL) -> Bool {
         guard let a = AppInstalada(url: u), !a.esDeApple, a.identificador != Bundle.main.bundleIdentifier else { return false }
+        vista = .instaladas
         if !apps.contains(a) { sueltas.append(a); apps.append(a) }
         elegida = a
         return true
@@ -167,6 +227,7 @@ final class Modelo {
 
     func eliminar(forzar: Bool = false) {
         guard let app = elegida, trabajando == nil else { return }
+        if app.desinstalada { eliminarRestos(app); return }
         let lista = elegidos, e = entorno, o = operaciones
         trabajando = String(localized: "Cerrando \(app.nombre)")
         Task {
@@ -175,14 +236,37 @@ final class Modelo {
                 preguntarForzar = true
                 return
             }
-            let r = await Task.detached { [self] in
-                Eliminador(entorno: e, operaciones: o).eliminar(app, lista) { t in Task { @MainActor in if self.trabajando != nil { self.trabajando = t } } }
-            }.value
-            trabajando = nil
-            informe = Informe(app: app, resultado: r, espacio: r.movidos.reduce(Int64(0)) { $0 + (pesos[$1.origen.path] ?? 0) })
-            pesoApps[app.id] = nil
+            await mover(app, lista, e, o)
             cargar()
-            if r.interrumpido != nil { buscar() }
+            // Lo que quedo sin marcar puede ser ahora un resto.
+            if restosListos { cargarRestos() }
+            if informe?.resultado.interrumpido != nil { buscar() }
+        }
+    }
+
+    private func mover(_ app: AppInstalada, _ lista: [Hallazgo], _ e: Entorno, _ o: Operaciones?) async {
+        let r = await Task.detached { [self] in
+            Eliminador(entorno: e, operaciones: o).eliminar(app, lista) { t in Task { @MainActor in if self.trabajando != nil { self.trabajando = t } } }
+        }.value
+        trabajando = nil
+        informe = Informe(app: app, resultado: r, espacio: r.movidos.reduce(Int64(0)) { $0 + (pesos[$1.origen.path] ?? 0) })
+        pesoApps[app.id] = nil
+    }
+
+    private func eliminarRestos(_ app: AppInstalada) {
+        let marcados = marcados, e = entorno, o = operaciones, d = esDemo
+        trabajando = String(localized: "Comprobando que \(app.nombre) no esté en la Mac")
+        Task {
+            // Pudo volver a instalarse, o conectarse el disco donde estaba, desde que se armo la lista.
+            let ahora = await Task.detached { Self.buscarRestos(e, demo: d) }.value.first { $0.app == app }?.hallazgos ?? []
+            let lista = ahora.filter { marcados.contains($0.id) }
+            if lista.isEmpty {
+                trabajando = nil
+                var r = Resultado()
+                r.interrumpido = String(localized: "\(app.nombre) volvió a estar en la Mac, o sus restos ya no están. No se borró nada.")
+                informe = Informe(app: app, resultado: r, espacio: 0)
+            } else { await mover(app, lista, e, o) }
+            cargarRestos()
         }
     }
 
