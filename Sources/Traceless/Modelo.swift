@@ -8,9 +8,15 @@ struct Fila: Identifiable {
     var primero: Hallazgo { hallazgos[0] }
     var titulo: String {
         if case .olvidarRecibo(let p) = primero.accion { return p }
-        return hallazgos.count == 1 ? primero.url.lastPathComponent : "\(hallazgos.count) archivos temporales"
+        return hallazgos.count == 1 ? primero.url.lastPathComponent : String(localized: "\(hallazgos.count) archivos temporales")
     }
-    var carpeta: String { (primero.url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath }
+    @MainActor var carpeta: String {
+        let p = primero.url.deletingLastPathComponent().path
+        #if DEBUG
+        if let d = Modelo.demo?.path { return p.replacingOccurrences(of: d + "/Users/demo", with: "~").replacingOccurrences(of: d, with: "") }
+        #endif
+        return (p as NSString).abbreviatingWithTildeInPath
+    }
 }
 
 struct Informe: Identifiable {
@@ -23,9 +29,28 @@ struct Informe: Identifiable {
 
 @MainActor @Observable
 final class Modelo {
-    enum Orden: String, CaseIterable { case nombre = "Nombre", tamano = "Tamaño" }
+    enum Orden: CaseIterable {
+        case nombre, tamano
+        var titulo: LocalizedStringKey { self == .nombre ? "Nombre" : "Tamaño" }
+    }
 
+    #if DEBUG
+    /// Mac de mentira para capturas y videos: ni la lista ni el borrado tocan la de verdad.
+    static let demo = ProcessInfo.processInfo.environment["TRACELESS_DEMO"].map { URL(fileURLWithPath: $0) }
+    let entorno = demo.map { Entorno(home: $0.appendingPathComponent("Users/demo"), raiz: $0, cacheUsuario: nil, temporalesUsuario: nil) } ?? .real()
+    let operaciones = demo.map { raiz in
+        let papelera = raiz.appendingPathComponent("Users/demo/.Trash")
+        return Operaciones(aPapelera: { u in
+            let d = papelera.appendingPathComponent("\(UUID().uuidString.prefix(6)) \(u.lastPathComponent)")
+            try FileManager.default.moveItem(at: u, to: d)
+            Thread.sleep(forTimeInterval: 0.06)
+            return d
+        }, comoAdmin: { _, _, _, _ in .cancelado }, carpetaPapelera: papelera, limpiarSistema: { _, _ in })
+    }
+    #else
     let entorno = Entorno.real()
+    let operaciones: Operaciones? = nil
+    #endif
     var apps: [AppInstalada] = []
     var pesoApps: [String: Int64] = [:]
     var filtro = ""
@@ -62,8 +87,15 @@ final class Modelo {
         return p.count == f.hallazgos.count ? p.reduce(0, +) : nil
     }
 
+    var hayAcceso: Bool {
+        #if DEBUG
+        if Self.demo != nil { return true }
+        #endif
+        return entorno.tieneAccesoTotal
+    }
+
     func cargar() {
-        accesoTotal = entorno.tieneAccesoTotal
+        accesoTotal = hayAcceso
         let e = entorno, propia = Bundle.main.bundleIdentifier
         tareaPesos?.cancel()
         tareaPesos = Task {
@@ -135,8 +167,8 @@ final class Modelo {
 
     func eliminar(forzar: Bool = false) {
         guard let app = elegida, trabajando == nil else { return }
-        let lista = elegidos, e = entorno
-        trabajando = "Cerrando \(app.nombre)"
+        let lista = elegidos, e = entorno, o = operaciones
+        trabajando = String(localized: "Cerrando \(app.nombre)")
         Task {
             guard await Task.detached(operation: { Eliminador.cerrar(app, forzar: forzar) }).value else {
                 trabajando = nil
@@ -144,7 +176,7 @@ final class Modelo {
                 return
             }
             let r = await Task.detached { [self] in
-                Eliminador(entorno: e).eliminar(app, lista) { t in Task { @MainActor in if self.trabajando != nil { self.trabajando = t } } }
+                Eliminador(entorno: e, operaciones: o).eliminar(app, lista) { t in Task { @MainActor in if self.trabajando != nil { self.trabajando = t } } }
             }.value
             trabajando = nil
             informe = Informe(app: app, resultado: r, espacio: r.movidos.reduce(Int64(0)) { $0 + (pesos[$1.origen.path] ?? 0) })
@@ -156,10 +188,10 @@ final class Modelo {
 
     func liberar() {
         guard let i = informe, trabajando == nil else { return }
-        trabajando = "Borrando para siempre"
-        let e = entorno
+        trabajando = String(localized: "Borrando para siempre")
+        let e = entorno, o = operaciones
         Task {
-            let f = await Task.detached { Eliminador(entorno: e).vaciar(i.resultado.movidos) }.value
+            let f = await Task.detached { Eliminador(entorno: e, operaciones: o).vaciar(i.resultado.movidos) }.value
             trabajando = nil
             informe?.liberado = f.isEmpty
             informe?.resultado.fallos += f

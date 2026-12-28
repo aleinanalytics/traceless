@@ -40,33 +40,33 @@ public struct Guardia {
     public func validar(_ url: URL) throws -> URL {
         func no(_ m: String) -> ErrorDeGuardia { ErrorDeGuardia(description: m) }
         let nombre = url.lastPathComponent
-        guard url.path.hasPrefix("/"), !nombre.isEmpty, ![".", "..", "/"].contains(nombre), !url.pathComponents.contains("..") else { throw no("Ruta inválida") }
-        guard !app.esDeApple, !nombre.lowercased().hasPrefix("com.apple.") else { throw no("Es parte de macOS") }
+        guard url.path.hasPrefix("/"), !nombre.isEmpty, ![".", "..", "/"].contains(nombre), !url.pathComponents.contains("..") else { throw no(String(localized: "Ruta inválida")) }
+        guard !app.esDeApple, !nombre.lowercased().hasPrefix("com.apple.") else { throw no(String(localized: "Es parte de macOS")) }
         // Se resuelve la carpeta que lo contiene, pero no el ultimo tramo: si es un enlace, se mueve el enlace y no su destino.
-        guard let padre = Disco.real(url.deletingLastPathComponent()) else { throw no("Ya no existe") }
+        guard let padre = Disco.real(url.deletingLastPathComponent()) else { throw no(String(localized: "Ya no existe")) }
         let real = padre == "/" ? "/" + nombre : padre + "/" + nombre
         let u = URL(fileURLWithPath: real)
-        guard Disco.existe(u) else { throw no("Ya no existe") }
+        guard Disco.existe(u) else { throw no(String(localized: "Ya no existe")) }
 
         let intocables = raices + carpetasDeApps + [raizHome, raizHome + "/Library"]
-        guard !intocables.contains(where: { $0 == real || Disco.dentro($0, real) }) else { throw no("Es una carpeta general del sistema") }
-        guard !Disco.dentro(real, "/System") else { throw no("Es parte de macOS") }
+        guard !intocables.contains(where: { $0 == real || Disco.dentro($0, real) }) else { throw no(String(localized: "Es una carpeta general del sistema")) }
+        guard !Disco.dentro(real, "/System") else { throw no(String(localized: "Es parte de macOS")) }
 
         if url.standardizedFileURL.path == app.url.path {
-            guard u.pathExtension.lowercased() == "app", !(Disco.destinoDeEnlace(u) != nil) else { throw no("No es una aplicación") }
+            guard u.pathExtension.lowercased() == "app", !(Disco.destinoDeEnlace(u) != nil) else { throw no(String(localized: "No es una aplicación")) }
             return u
         }
         if carpetasDeApps.contains(padre) {
-            guard app.url.deletingLastPathComponent().lastPathComponent == nombre, Self.soloContiene(u, app.url) else { throw no("Contiene otras aplicaciones") }
+            guard app.url.deletingLastPathComponent().lastPathComponent == nombre, Self.soloContiene(u, app.url) else { throw no(String(localized: "Contiene otras aplicaciones")) }
             return u
         }
         if padre == raizHome {
-            guard nombre.hasPrefix("."), !Self.ocultasIntocables.contains(nombre.lowercased()) else { throw no("Es una carpeta personal") }
+            guard nombre.hasPrefix("."), !Self.ocultasIntocables.contains(nombre.lowercased()) else { throw no(String(localized: "Es una carpeta personal")) }
             return u
         }
         // Directamente en una carpeta conocida, o un nivel mas abajo (carpeta del fabricante).
         let abuelo = (padre as NSString).deletingLastPathComponent
-        guard raices.contains(where: { $0 != raizHome && ($0 == padre || $0 == abuelo) }) else { throw no("Está fuera de las carpetas permitidas") }
+        guard raices.contains(where: { $0 != raizHome && ($0 == padre || $0 == abuelo) }) else { throw no(String(localized: "Está fuera de las carpetas permitidas")) }
         return u
     }
 }

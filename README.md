@@ -17,15 +17,14 @@
 
 - **Finds what an app left on your Mac:** data, caches, temporary files, preferences, logs, crash reports, login and background items, terminal commands, Homebrew records, installer receipts and privacy permissions.
 - **Shows everything before touching anything,** with the real size on disk. APFS clones are counted once.
-- **Moves items to the Trash.** "Borrar para siempre" (delete forever) removes only what that uninstall moved; the rest of your Trash is left alone.
+- **Moves items to the Trash.** "Delete Forever" removes only what that uninstall moved; the rest of your Trash is left alone.
 - **Quits the app first,** including helpers running in the background.
-
-The interface is currently in Spanish only.
+- **English and Spanish,** following the language of your Mac.
 
 ## How it decides what belongs to an app
 
 - **Checked by default:** items that carry the app's bundle identifier, that the app declares in its code signature, or that have the app's exact name and are not claimed by another installed app.
-- **Listed under "Para revisar" (to review), unchecked:** items shared with another app, items from the same vendor, and hidden folders such as `~/.cursor`.
+- **Listed under "To review", unchecked:** items shared with another app, items from the same vendor, and hidden folders such as `~/.cursor`.
 - **Never offered:** Apple's own files, or anything in Documents, Desktop or Downloads.
 
 Every path is checked again by a separate guard (`Sources/Motor/Guardia.swift`) right before it is moved.

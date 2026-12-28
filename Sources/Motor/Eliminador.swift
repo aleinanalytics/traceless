@@ -47,7 +47,7 @@ public struct Operaciones {
             aPapelera: { u in
                 var r: NSURL?
                 try FileManager.default.trashItem(at: u, resultingItemURL: &r)
-                guard let r = r as URL? else { throw ErrorDeGuardia(description: "La Papelera no informó dónde quedó") }
+                guard let r = r as URL? else { throw ErrorDeGuardia(description: String(localized: "La Papelera no informó dónde quedó")) }
                 return r
             },
             comoAdmin: Administrador.ejecutar,
@@ -87,15 +87,15 @@ enum Administrador {
     /usr/sbin/chown -h "$dueno" "$paso"
     exit 0
     """
-    static let applescript = """
+    static var applescript: String { """
     on run argv
       set orden to "/bin/sh -c"
       repeat with x in argv
         set orden to orden & " " & quoted form of (x as text)
       end repeat
-      do shell script orden with prompt "Traceless necesita permiso para quitar archivos instalados para todo el sistema." with administrator privileges
+      do shell script orden with prompt "\(String(localized: "Traceless necesita permiso para quitar archivos instalados para todo el sistema."))" with administrator privileges
     end run
-    """
+    """ }
 
     static func argumentos(_ tareas: [String], _ recibos: [String], _ mover: [URL], _ paso: URL) -> [String] {
         [guion, "traceless", "\(getuid())", paso.path]
@@ -157,14 +157,14 @@ public struct Eliminador {
         // deja sin borrar esos pocos archivos, no toda la desinstalacion.
         let appPideAdmin = admin.first?.origen.path == app.url.path
         if appPideAdmin {
-            avance("Esperando la contraseña de administrador")
+            avance(String(localized: "Esperando la contraseña de administrador"))
             let r = conAdmin(tareasSistema, recibos, admin, &res)
             if Disco.existe(app.url) {
                 res.fallos = []
                 switch r {
-                case .cancelado: res.interrumpido = "Se canceló el pedido de contraseña. No se borró nada."
-                case .error(let m): res.interrumpido = "Falló el paso con permisos de administrador: \(m)"
-                case .listo: res.interrumpido = "macOS no dejó quitar la app, así que sus datos quedaron como estaban."
+                case .cancelado: res.interrumpido = String(localized: "Se canceló el pedido de contraseña. No se borró nada.")
+                case .error(let m): res.interrumpido = String(localized: "Falló el paso con permisos de administrador: \(m)")
+                case .listo: res.interrumpido = String(localized: "macOS no dejó quitar la app, así que sus datos quedaron como estaban.")
                 }
                 return res
             }
@@ -177,7 +177,7 @@ public struct Eliminador {
             guard Disco.existe(n.real) else { continue }
             do { res.movidos.append(Movido(origen: n.origen, enPapelera: try ops.aPapelera(n.real))) } catch {
                 if n.origen.path == app.url.path {
-                    res.interrumpido = "No se pudo quitar la app, así que sus datos quedaron como estaban. \(error.localizedDescription)"
+                    res.interrumpido = String(localized: "No se pudo quitar la app, así que sus datos quedaron como estaban. \(error.localizedDescription)")
                     return res
                 }
                 // Archivos sueltos de root en carpetas donde el usuario si escribe.
@@ -188,7 +188,7 @@ public struct Eliminador {
 
         let recibosPendientes = appPideAdmin ? [] : recibos
         if !pendientes.isEmpty || !recibosPendientes.isEmpty {
-            avance("Esperando la contraseña de administrador")
+            avance(String(localized: "Esperando la contraseña de administrador"))
             _ = conAdmin(appPideAdmin ? [] : tareasSistema, recibosPendientes, pendientes, &res)
         }
         return res
@@ -199,14 +199,14 @@ public struct Eliminador {
         let fm = FileManager.default
         let paso = ops.carpetaDePaso.appendingPathComponent("traceless-\(UUID().uuidString)")
         let r = ops.comoAdmin(tareas, recibos, l.map(\.real), paso)
-        var motivo = "macOS no dejó moverlo"
-        if case .cancelado = r { motivo = "Necesitaba la contraseña de administrador" }
+        var motivo = String(localized: "macOS no dejó moverlo")
+        if case .cancelado = r { motivo = String(localized: "Necesitaba la contraseña de administrador") }
         if case .error(let m) = r { motivo = m }
         for (i, m) in l.enumerated() {
             let apartado = paso.appendingPathComponent("\(i)/\(m.real.lastPathComponent)")
             if Disco.existe(apartado) {
                 do { res.movidos.append(Movido(origen: m.origen, enPapelera: try ops.aPapelera(apartado))) }
-                catch { res.fallos.append(Fallo(url: m.origen, motivo: "Se quitó, pero no llegó a la Papelera. Quedó en \(apartado.path)")) }
+                catch { res.fallos.append(Fallo(url: m.origen, motivo: String(localized: "Se quitó, pero no llegó a la Papelera. Quedó en \(apartado.path)"))) }
             } else if Disco.existe(m.real) { res.fallos.append(Fallo(url: m.origen, motivo: motivo)) }
             rmdir(fm.fileSystemRepresentation(withPath: paso.path + "/\(i)")) // solo si quedo vacia
         }
@@ -222,11 +222,11 @@ public struct Eliminador {
     /// Borra para siempre solo lo que esta desinstalacion mando a la Papelera. El resto de la Papelera no se toca.
     public func vaciar(_ movidos: [Movido]) -> [Fallo] {
         guard let papelera = Disco.real(ops.carpetaPapelera) else {
-            return movidos.map { Fallo(url: $0.enPapelera, motivo: "No se puede leer la Papelera") }
+            return movidos.map { Fallo(url: $0.enPapelera, motivo: String(localized: "No se puede leer la Papelera")) }
         }
         return movidos.compactMap { m in
             guard Disco.real(m.enPapelera.deletingLastPathComponent()) == papelera else {
-                return Fallo(url: m.enPapelera, motivo: "No está en la Papelera")
+                return Fallo(url: m.enPapelera, motivo: String(localized: "No está en la Papelera"))
             }
             guard Disco.existe(m.enPapelera) else { return nil }
             do { try FileManager.default.removeItem(at: m.enPapelera); return nil }

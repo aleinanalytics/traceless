@@ -89,21 +89,21 @@ public struct Buscador {
         let (si, variante) = Self.coincideId(entrada, a.idMin)
         if si {
             return variante
-                ? Prueba(puntos: 200, nivel: .posible, motivo: "Parece de otra versión de la misma app")
-                : Prueba(puntos: 1000 + a.idMin.count, nivel: .seguro, motivo: "Lleva el identificador de la app")
+                ? Prueba(puntos: 200, nivel: .posible, motivo: String(localized: "Parece de otra versión de la misma app"))
+                : Prueba(puntos: 1000 + a.idMin.count, nivel: .seguro, motivo: String(localized: "Lleva el identificador de la app"))
         }
         for i in a.internos where Self.coincideId(entrada, i).si {
-            if i.hasPrefix(a.idMin + ".") { return Prueba(puntos: 1000 + i.count, nivel: .seguro, motivo: "Es de un componente de la app") }
+            if i.hasPrefix(a.idMin + ".") { return Prueba(puntos: 1000 + i.count, nivel: .seguro, motivo: String(localized: "Es de un componente de la app")) }
             let mismoFabricante = a.prefijoFabricante.map { i.hasPrefix($0 + ".") } ?? false
             return mismoFabricante && !hayOtraDelFabricante(a)
-                ? Prueba(puntos: 1000 + i.count, nivel: .seguro, motivo: "Es de un componente que viene dentro de la app")
-                : Prueba(puntos: 300, nivel: .posible, motivo: "Es de un componente que otras apps también pueden usar")
+                ? Prueba(puntos: 1000 + i.count, nivel: .seguro, motivo: String(localized: "Es de un componente que viene dentro de la app"))
+                : Prueba(puntos: 300, nivel: .posible, motivo: String(localized: "Es de un componente que otras apps también pueden usar"))
         }
         if let f = a.prefijoFabricante, entrada.hasPrefix(f + ".") {
             let ultimo = Texto.compacto(entrada.split(separator: ".").last.map(String.init) ?? "")
-            if a.nombres.contains(ultimo) { return Prueba(puntos: 600, nivel: .seguro, motivo: "Mismo fabricante y mismo nombre") }
-            if entrada.hasPrefix(a.idMin) { return Prueba(puntos: 120, nivel: .posible, motivo: "El identificador empieza igual que el de la app") }
-            if !hayOtraDelFabricante(a) { return Prueba(puntos: 100, nivel: .posible, motivo: "Es del mismo fabricante, puede ser de otra app suya") }
+            if a.nombres.contains(ultimo) { return Prueba(puntos: 600, nivel: .seguro, motivo: String(localized: "Mismo fabricante y mismo nombre")) }
+            if entrada.hasPrefix(a.idMin) { return Prueba(puntos: 120, nivel: .posible, motivo: String(localized: "El identificador empieza igual que el de la app")) }
+            if !hayOtraDelFabricante(a) { return Prueba(puntos: 100, nivel: .posible, motivo: String(localized: "Es del mismo fabricante, puede ser de otra app suya")) }
         }
         return nil
     }
@@ -116,16 +116,16 @@ public struct Buscador {
     func porNombre(_ entrada: String, _ a: AppInstalada) -> Prueba? {
         let c = Texto.compacto(entrada)
         guard c.count >= 3, !Texto.delSistema.contains(c), !Texto.genericos.contains(c) else { return nil }
-        if entrada == a.actualizador { return Prueba(puntos: 900, nivel: .seguro, motivo: "Descargas de actualizaciones de la app") }
-        if a.nombres.contains(c) { return Prueba(puntos: 500, nivel: .seguro, motivo: "Se llama igual que la app", porNombre: true) }
-        if a.nombresDebiles.contains(c) { return Prueba(puntos: 150, nivel: .posible, motivo: "Coincide con un nombre interno de la app", porNombre: true) }
+        if entrada == a.actualizador { return Prueba(puntos: 900, nivel: .seguro, motivo: String(localized: "Descargas de actualizaciones de la app")) }
+        if a.nombres.contains(c) { return Prueba(puntos: 500, nivel: .seguro, motivo: String(localized: "Se llama igual que la app"), porNombre: true) }
+        if a.nombresDebiles.contains(c) { return Prueba(puntos: 150, nivel: .posible, motivo: String(localized: "Coincide con un nombre interno de la app"), porNombre: true) }
         let p = Texto.palabras(entrada)
         if a.frases.contains(where: { p.hasPrefix($0 + " ") }) || a.nombresDebiles.contains(where: { $0.count >= 5 && p.hasPrefix($0 + " ") }) {
-            return Prueba(puntos: 90, nivel: .posible, motivo: "El nombre empieza igual que el de la app", porNombre: true)
+            return Prueba(puntos: 90, nivel: .posible, motivo: String(localized: "El nombre empieza igual que el de la app"), porNombre: true)
         }
         // "ZoomUpdater" para us.zoom.xos
         if let f = a.fabricante, f.count >= 4, c.hasPrefix(f), !Texto.genericos.contains(f), !hayOtraDelFabricante(a) {
-            return Prueba(puntos: 80, nivel: .posible, motivo: "Lleva el nombre del fabricante", porNombre: true)
+            return Prueba(puntos: 80, nivel: .posible, motivo: String(localized: "Lleva el nombre del fabricante"), porNombre: true)
         }
         return nil
     }
@@ -141,7 +141,7 @@ public struct Buscador {
             }
             return porIdentificador(n, a)
         case .grupos:
-            if a.grupos.contains(n) { return Prueba(puntos: 900, nivel: .seguro, motivo: "La app lo declara en su firma") }
+            if a.grupos.contains(n) { return Prueba(puntos: 900, nivel: .seguro, motivo: String(localized: "La app lo declara en su firma")) }
             return porIdentificador(Self.sinPrefijoDeGrupo(n), a)
         case .idYNombre:
             if let p = porIdentificador(n, a) { return p }
@@ -152,8 +152,8 @@ public struct Buscador {
         case .informes:
             guard let r = n.range(of: "[-_]([0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9a-f]{8}-)", options: .regularExpression) else { return nil }
             let base = Texto.compacto(String(n[..<r.lowerBound]))
-            if a.nombres.contains(base) { return Prueba(puntos: 500, nivel: .seguro, motivo: "Informe de fallos de la app") }
-            return a.nombresDebiles.contains(base) ? Prueba(puntos: 150, nivel: .posible, motivo: "Informe de fallos con un nombre interno de la app") : nil
+            if a.nombres.contains(base) { return Prueba(puntos: 500, nivel: .seguro, motivo: String(localized: "Informe de fallos de la app")) }
+            return a.nombresDebiles.contains(base) ? Prueba(puntos: 150, nivel: .posible, motivo: String(localized: "Informe de fallos con un nombre interno de la app")) : nil
         case .complementos:
             if let i = Disco.plist(url.appendingPathComponent("Contents/Info.plist"))?["CFBundleIdentifier"] as? String,
                let p = porIdentificador(i.lowercased(), a) { return p }
@@ -163,7 +163,7 @@ public struct Buscador {
             let limpio = modo == .ocultas ? String(n.dropFirst()) : n
             if modo == .datosDeTerminal, let p = porIdentificador(limpio, a) { return p }
             guard let p = porNombre(limpio, a), p.puntos >= 150 else { return nil }
-            let ojo = comandoAjeno(limpio, a) ? "Ojo: el comando \"\(limpio)\" de la terminal también puede usarla" : "Carpeta de usuario con el nombre de la app"
+            let ojo = comandoAjeno(limpio, a) ? String(localized: "Ojo: el comando \"\(limpio)\" de la terminal también puede usarla") : String(localized: "Carpeta de usuario con el nombre de la app")
             return Prueba(puntos: p.puntos, nivel: .posible, motivo: ojo, porNombre: true)
         case .launchd, .enlaces, .homebrew:
             return nil
@@ -188,10 +188,10 @@ public struct Buscador {
         for b in instaladas where b != a {
             if let q = prueba(url, modo, b), q.puntos >= 300 {
                 if q.puntos > p.puntos { return nil }
-                if q.puntos == p.puntos { nivel = .posible; motivo = "También la usa \(b.nombre)" }
+                if q.puntos == p.puntos { nivel = .posible; motivo = String(localized: "También la usa \(b.nombre)") }
             }
             if p.porNombre, nivel == .seguro, b.idMin != a.idMin, let f = b.fabricante, f == Texto.compacto(url.lastPathComponent) {
-                nivel = .posible; motivo = "También puede tener datos de \(b.nombre)"
+                nivel = .posible; motivo = String(localized: "También puede tener datos de \(b.nombre)")
             }
         }
         return Hallazgo(url: url, categoria: cat, nivel: nivel, motivo: motivo, accion: .mover)
@@ -199,7 +199,7 @@ public struct Buscador {
 
     public func buscar(_ a: AppInstalada) -> [Hallazgo] {
         guard !a.esDeApple else { return [] }
-        var r: [Hallazgo] = [Hallazgo(url: a.url, categoria: .app, nivel: .seguro, motivo: "La aplicación", accion: .mover)]
+        var r: [Hallazgo] = [Hallazgo(url: a.url, categoria: .app, nivel: .seguro, motivo: String(localized: "La aplicación"), accion: .mover)]
 
         for l in entorno.lugares where ![.launchd, .enlaces, .homebrew].contains(l.modo) {
             for u in Disco.contenido(l.url) {
@@ -217,16 +217,16 @@ public struct Buscador {
         for l in entorno.lugares where l.modo == .enlaces {
             for u in Disco.contenido(l.url) {
                 guard let d = Disco.destinoDeEnlace(u)?.path, seguros.contains(where: { Disco.dentro(d, $0) || d == $0 }) else { continue }
-                r.append(Hallazgo(url: u, categoria: l.categoria, nivel: .seguro, motivo: "Comando de terminal que apunta a la app", accion: .mover))
+                r.append(Hallazgo(url: u, categoria: l.categoria, nivel: .seguro, motivo: String(localized: "Comando de terminal que apunta a la app"), accion: .mover))
             }
         }
         if let c = carpetaPropia(a) {
-            r.append(Hallazgo(url: c, categoria: .app, nivel: .seguro, motivo: "Carpeta que solo contiene esta app", accion: .mover))
+            r.append(Hallazgo(url: c, categoria: .app, nivel: .seguro, motivo: String(localized: "Carpeta que solo contiene esta app"), accion: .mover))
         }
         for p in recibos(a) {
             let u = entorno.raiz.appendingPathComponent("private/var/db/receipts/\(p).plist")
             if Disco.existe(u) {
-                r.append(Hallazgo(url: u, categoria: .recibos, nivel: .seguro, motivo: "Registro del instalador", accion: .olvidarRecibo(p)))
+                r.append(Hallazgo(url: u, categoria: .recibos, nivel: .seguro, motivo: String(localized: "Registro del instalador"), accion: .olvidarRecibo(p)))
             }
         }
         // Lo que no pasaria el control del borrado, ni se muestra.
@@ -244,7 +244,7 @@ public struct Buscador {
                 let d = Disco.plist(u) ?? [:]
                 let programas = [d["Program"] as? String, (d["ProgramArguments"] as? [String])?.first].compactMap { $0 }
                 if programas.contains(where: { p in seguros.contains { Disco.dentro(p, $0) || p == $0 } }) {
-                    return Hallazgo(url: u, categoria: .arranque, nivel: .seguro, motivo: "Arranca un programa de la app", accion: .mover)
+                    return Hallazgo(url: u, categoria: .arranque, nivel: .seguro, motivo: String(localized: "Arranca un programa de la app"), accion: .mover)
                 }
                 return adjudicar(u, l.categoria, .identificador, a)
             }
@@ -257,7 +257,7 @@ public struct Buscador {
                 Disco.contenido(cask).contains { version in
                     Disco.contenido(version).contains { $0.pathExtension == "app" && Disco.destinoDeEnlace($0)?.path == a.url.path }
                 }
-            }.map { Hallazgo(url: $0, categoria: .terminal, nivel: .seguro, motivo: "Registro de Homebrew", accion: .mover) }
+            }.map { Hallazgo(url: $0, categoria: .terminal, nivel: .seguro, motivo: String(localized: "Registro de Homebrew"), accion: .mover) }
         }
     }
 

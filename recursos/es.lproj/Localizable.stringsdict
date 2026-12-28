@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>%lld elementos marcados</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>%1$lld elemento marcado</string>
+			<key>other</key>
+			<string>%1$lld elementos marcados</string>
+		</dict>
+	</dict>
+	<key>Se borraron para siempre %lld elementos: %@.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se borró para siempre %1$lld elemento: %2$@.</string>
+			<key>other</key>
+			<string>Se borraron para siempre %1$lld elementos: %2$@.</string>
+		</dict>
+	</dict>
+	<key>Se movieron %lld elementos (%@). El espacio se recupera recién cuando los borres para siempre.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se movió %1$lld elemento (%2$@). El espacio se recupera recién cuando lo borres para siempre.</string>
+			<key>other</key>
+			<string>Se movieron %1$lld elementos (%2$@). El espacio se recupera recién cuando los borres para siempre.</string>
+		</dict>
+	</dict>
+	<key>Se van %lld elementos (%@), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes.</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>Se va %1$lld elemento (%2$@), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes.</string>
+			<key>other</key>
+			<string>Se van %1$lld elementos (%2$@), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes.</string>
+		</dict>
+	</dict>
+	<key>¿Borrar para siempre estos %lld elementos?</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%#@n@</string>
+		<key>n</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>lld</string>
+			<key>one</key>
+			<string>¿Borrar para siempre este elemento?</string>
+			<key>other</key>
+			<string>¿Borrar para siempre estos %1$lld elementos?</string>
+		</dict>
+	</dict>
+</dict>
+</plist>

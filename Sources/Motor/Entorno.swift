@@ -31,6 +31,8 @@ public enum Categoria: String, CaseIterable, Sendable {
     case complementos = "Complementos"
     case terminal = "Terminal y Homebrew"
     case recibos = "Recibos de instalación"
+
+    public var titulo: String { String(localized: String.LocalizationValue(rawValue)) }
 }
 
 /// Todas las rutas salen de aca, asi las pruebas corren sobre una Mac de mentira.

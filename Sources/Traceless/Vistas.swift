@@ -47,7 +47,7 @@ struct Principal: View {
             .navigationSplitViewColumnWidth(min: 240, ideal: 280, max: 360)
             .toolbar {
                 Menu {
-                    Picker("Ordenar por", selection: $m.orden) { ForEach(Modelo.Orden.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.inline)
+                    Picker("Ordenar por", selection: $m.orden) { ForEach(Modelo.Orden.allCases, id: \.self) { Text($0.titulo) } }.pickerStyle(.inline)
                 } label: { Label("Ordenar", systemImage: "arrow.up.arrow.down") }
             }
             .disabled(m.trabajando != nil)
@@ -68,10 +68,10 @@ struct Principal: View {
         #endif
         .onChange(of: fase) { _, f in
             // Al volver de Ajustes del Sistema se nota si ya dio el permiso.
-            if f == .active, !m.accesoTotal, m.entorno.tieneAccesoTotal { m.cargar(); m.buscar() }
+            if f == .active, !m.accesoTotal, m.hayAcceso { m.cargar(); m.buscar() }
         }
         .sheet(item: $m.informe) { _ in VistaInforme() }
-        .alert("\(m.elegida?.nombre ?? "La app") sigue abierta", isPresented: $m.preguntarForzar) {
+        .alert("\(m.elegida?.nombre ?? "") sigue abierta", isPresented: $m.preguntarForzar) {
             Button("Cancelar", role: .cancel) {}
             Button("Forzar el cierre y eliminar", role: .destructive) { m.eliminar(forzar: true) }
         } message: { Text("Puede estar esperando que guardes algo. Si forzás el cierre, lo que no guardaste se pierde.") }
@@ -109,7 +109,7 @@ struct Detalle: View {
                 Icono(url: app.url, lado: 60)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(app.nombre).font(.title2.weight(.semibold))
-                    Text([app.version.isEmpty ? nil : "Versión \(app.version)", app.identificador.isEmpty ? "Sin identificador" : app.identificador].compactMap { $0 }.joined(separator: " · "))
+                    Text([app.version.isEmpty ? nil : String(localized: "Versión \(app.version)"), app.identificador.isEmpty ? String(localized: "Sin identificador") : app.identificador].compactMap { $0 }.joined(separator: " · "))
                         .font(.callout).foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
@@ -130,8 +130,8 @@ struct Detalle: View {
     }
 
     private var advertencia: String {
-        var t = "Se van \(m.elegidos.count) elementos (\(m.pesoElegido.legible)), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes."
-        if m.dudososMarcados > 0 { t += "\n\nMarcaste \(m.dudososMarcados) que podrían ser de otra app." }
+        var t = String(localized: "Se van \(m.elegidos.count) elementos (\(m.pesoElegido.legible)), incluidos los datos que guardaste dentro de la app: sesiones, partidas, configuraciones. Quedan en la Papelera hasta que la vacíes.")
+        if m.dudososMarcados > 0 { t += "\n\n" + String(localized: "Marcaste \(m.dudososMarcados) que podrían ser de otra app.") }
         return t
     }
 
@@ -140,7 +140,7 @@ struct Detalle: View {
         return List {
             ForEach(Categoria.allCases, id: \.self) { c in
                 let f = seguras.filter { $0.primero.categoria == c }
-                if !f.isEmpty { Section(c.rawValue) { ForEach(f) { VistaFila(fila: $0) } } }
+                if !f.isEmpty { Section(c.titulo) { ForEach(f) { VistaFila(fila: $0) } } }
             }
             if !dudosas.isEmpty {
                 Section {
@@ -170,7 +170,7 @@ struct Detalle: View {
             Button("Eliminar…", role: .destructive) { confirmar = true }
                 .buttonStyle(.borderedProminent).tint(.red).controlSize(.large)
                 .disabled(m.trabajando != nil || m.buscando || !m.marcados.contains(app.url.path))
-                .help(m.marcados.contains(app.url.path) ? "" : "Marcá la aplicación para poder eliminarla")
+                .help(m.marcados.contains(app.url.path) ? Text(verbatim: "") : Text("Marcá la aplicación para poder eliminarla"))
         }
         .padding(16)
     }
@@ -195,7 +195,7 @@ struct VistaFila: View {
             else if !m.midiendo { Text("Sin permiso").foregroundStyle(.tertiary) }
         }
         .padding(.vertical, 2)
-        .help("\(fila.primero.motivo)\n\(fila.primero.url.path)")
+        .help(Text(verbatim: "\(fila.primero.motivo)\n\(fila.primero.url.path)"))
         .contextMenu {
             Button("Mostrar en el Finder") { NSWorkspace.shared.activateFileViewerSelecting([fila.primero.url]) }
             Button("Copiar ruta") {
@@ -248,14 +248,14 @@ struct VistaInforme: View {
     }
 
     private func titulo(_ i: Informe) -> String {
-        if i.resultado.interrumpido != nil { return "No se eliminó \(i.app.nombre)" }
-        return i.liberado ? "Espacio liberado" : "\(i.app.nombre) está en la Papelera"
+        if i.resultado.interrumpido != nil { return String(localized: "No se eliminó \(i.app.nombre)") }
+        return i.liberado ? String(localized: "Espacio liberado") : String(localized: "\(i.app.nombre) está en la Papelera")
     }
 
     private func texto(_ i: Informe) -> String {
         if let t = i.resultado.interrumpido { return t }
-        if i.liberado { return "Se borraron para siempre \(i.resultado.movidos.count) elementos: \(i.espacio.legible)." }
-        return "Se movieron \(i.resultado.movidos.count) elementos (\(i.espacio.legible)). El espacio se recupera recién cuando los borres para siempre."
+        if i.liberado { return String(localized: "Se borraron para siempre \(i.resultado.movidos.count) elementos: \(i.espacio.legible).") }
+        return String(localized: "Se movieron \(i.resultado.movidos.count) elementos (\(i.espacio.legible)). El espacio se recupera recién cuando los borres para siempre.")
     }
 }
 

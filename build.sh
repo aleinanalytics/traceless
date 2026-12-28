@@ -8,6 +8,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" .build/icono.iconset
 cp .build/release/Traceless "$APP/Contents/MacOS/"
 cp recursos/Info.plist "$APP/Contents/"
+cp -R recursos/en.lproj recursos/es.lproj "$APP/Contents/Resources/"
 if [ ! -f .build/icono.icns ] || [ recursos/icono.swift -nt .build/icono.icns ]; then
   swift recursos/icono.swift .build/icono.png
   for t in 16 32 128 256 512; do
